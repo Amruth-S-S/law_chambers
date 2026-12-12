@@ -6,7 +6,15 @@ from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
+
+# Which settings file to read:
+#   APP_ENV=production (set by passenger_wsgi.py on the cPanel server) -> .env.production
+#   anything else (local `uvicorn` on your PC)                         -> .env
+APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
+ENV_FILE = BASE_DIR / (".env.production" if APP_ENV == "production" else ".env")
+if APP_ENV == "production" and not ENV_FILE.exists():
+    ENV_FILE = BASE_DIR / ".env"  # fall back so a server with only a .env keeps working
+load_dotenv(ENV_FILE)
 
 
 def _bool(value: str | None, default: bool = False) -> bool:

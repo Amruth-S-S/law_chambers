@@ -1,6 +1,13 @@
-# secrets
+# secrets (any .env variant; the .env.example templates are committed)
 .env
 **/.env
+.env.*
+**/.env.*
+!.env.example
+!**/.env.example
+# frontend backend-address files hold no secrets: keep them in git
+!frontend/.env.development
+!frontend/.env.production
 
 # backend
 backend/storage/
@@ -22,3 +29,6 @@ frontend/next-env.d.ts
 .idea/
 Thumbs.db
 .DS_Store
+
+# upload archives
+*.zip
