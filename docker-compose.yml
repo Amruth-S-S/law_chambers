@@ -1,0 +1,63 @@
+# One-command setup:  cp .env.example .env  (edit it)  then  docker compose up -d --build
+# Open http://localhost:3000 and sign in with ADMIN_EMAIL / ADMIN_PASSWORD.
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_DATABASE: advocate_db
+      MYSQL_USER: advocate
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      TZ: ${TIMEZONE:-Asia/Kolkata}
+    volumes:
+      - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql+pymysql://advocate:${MYSQL_PASSWORD}@db:3306/advocate_db?charset=utf8mb4
+      SECRET_KEY: ${SECRET_KEY}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TIMEZONE: ${TIMEZONE:-Asia/Kolkata}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrator}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      AUTO_BACKUP_ENABLED: ${AUTO_BACKUP_ENABLED:-true}
+      AUTO_BACKUP_HOUR: ${AUTO_BACKUP_HOUR:-1}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      DAILY_DIGEST_HOUR: ${DAILY_DIGEST_HOUR:-7}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TLS: ${SMTP_TLS:-true}
+    volumes:
+      - appdata:/data   # uploaded documents and backups
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:8000
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+volumes:
+  dbdata:
+  appdata:

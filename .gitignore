@@ -1,0 +1,24 @@
+# secrets
+.env
+**/.env
+
+# backend
+backend/storage/
+backend/backups/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# frontend
+node_modules/
+.next/
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

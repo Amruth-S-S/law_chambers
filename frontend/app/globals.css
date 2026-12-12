@@ -1,0 +1,185 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   Design tokens - "midnight & gold"
+   ink: text · paper: app background · navy: primary (sapphire) actions
+   gold: brand accent · tape: urgent / overdue · ledger: paid / done
+   night: the dark sidebar and login hero
+------------------------------------------------------------------- */
+@theme {
+  --color-ink: #0f172a;
+  --color-ink-soft: #334155;
+  --color-muted: #64748b;
+  --color-faint: #94a3b8;
+  --color-paper: #f4f6fb;
+  --color-surface: #ffffff;
+  --color-rule: #e6e9f2;
+  --color-rule-strong: #cfd5e3;
+  --color-navy: #2d4ad6;
+  --color-navy-deep: #1f36a8;
+  --color-navy-wash: #eef1ff;
+  --color-gold: #c9a14a;
+  --color-gold-soft: #e8cf8f;
+  --color-gold-wash: #fbf5e6;
+  --color-night: #0b1226;
+  --color-night-2: #121b3a;
+  --color-night-line: #222c4f;
+  --color-tape: #dc2626;
+  --color-tape-wash: #fef2f2;
+  --color-ledger: #059669;
+  --color-ledger-wash: #ecfdf5;
+  --color-amber: #b45309;
+  --color-amber-wash: #fff7e6;
+
+  --font-serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background:
+    radial-gradient(1200px 500px at 100% -10%, #e8ecff 0%, transparent 60%),
+    radial-gradient(900px 400px at -10% 110%, #fbf3df 0%, transparent 55%),
+    var(--color-paper);
+  background-attachment: fixed;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  font-feature-settings: "kern";
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-navy);
+  outline-offset: 2px;
+}
+
+@layer components {
+/* cards */
+.card {
+  border: 1px solid var(--color-rule);
+  background: var(--color-surface);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px -6px rgb(15 23 42 / 0.08);
+}
+.brand-gradient {
+  background: linear-gradient(135deg, #3651e8 0%, #2d4ad6 45%, #1f36a8 100%);
+}
+.night-gradient {
+  background:
+    radial-gradient(500px 300px at 0% 0%, rgb(201 161 74 / 0.10), transparent 60%),
+    linear-gradient(180deg, var(--color-night-2) 0%, var(--color-night) 100%);
+}
+
+/* form controls */
+.input {
+  width: 100%;
+  border: 1px solid var(--color-rule-strong);
+  background: var(--color-surface);
+  border-radius: 9px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  color: var(--color-ink);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.input::placeholder {
+  color: var(--color-faint);
+}
+.input:focus {
+  outline: none;
+  border-color: var(--color-navy);
+  box-shadow: 0 0 0 3px var(--color-navy-wash);
+}
+.input:disabled {
+  background: var(--color-paper);
+  color: var(--color-muted);
+}
+select.input {
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235e6878' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+}
+textarea.input {
+  resize: vertical;
+}
+
+/* data tables */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: #f8f9fd;
+  padding: 0.65rem 0.75rem;
+  border-bottom: 1px solid var(--color-rule-strong);
+  white-space: nowrap;
+}
+.table td {
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid var(--color-rule);
+  vertical-align: top;
+}
+.table tbody tr:hover td {
+  background: #f6f8ff;
+}
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* list tables: fixed-height box that scrolls both ways, header stays visible */
+.table-scroll {
+  max-height: calc(100vh - 16rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.table-scroll > .table {
+  min-width: 760px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.table-scroll > .table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+/* the draft editor uses a paper-like surface */
+.draft-paper {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  line-height: 1.75;
+}
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
