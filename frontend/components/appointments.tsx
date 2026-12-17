@@ -2,15 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CircleCheck, MessageSquareText, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import { api, clean, errMsg } from "@/lib/api";
-import { fmtDateTime, relDay } from "@/lib/format";
-import type { Page, Ref } from "@/lib/types";
+import { CircleCheck, MessageSquareText, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { api, errMsg } from "@/lib/api";
+import { fmtDate, fmtDateTime, relDay } from "@/lib/format";
+import type { CaseLookup, ClientLookup, Page, Ref } from "@/lib/types";
 import { useAuth } from "./AuthProvider";
-import { MasterOptions, useMasterLabel } from "./MasterSelect";
-import { CasePicker, ClientPicker, UserSelect, type CaseRef } from "./pickers";
+import { UserSelect } from "./pickers";
 import { useApi, useDebounced } from "@/lib/hooks";
-import { Badge, Button, Empty, ErrorNote, Field, LinkButton, Loading, Modal, PageHeader, Pagination, cx, useConfirm, useToast } from "./ui";
+import { Button, Empty, ErrorNote, Field, LinkButton, Loading, Modal, PageHeader, Pagination, cx, useConfirm, useToast } from "./ui";
 
 export interface Appointment {
   id: number;
@@ -22,6 +21,7 @@ export interface Appointment {
   case_number: string | null;
   advocate: string | null;
   appointment_at: string;
+  end_at: string | null;
   mode: string;
   location: string | null;
   notes: string | null;
@@ -33,17 +33,31 @@ export interface Appointment {
 }
 
 export interface Remark {
-  id?: number;
-  name: string;
+  id: number;
+  name: string | null;
   remark_at: string;
   text: string;
+  created_by_id: number | null;
 }
+
+/** Roles allowed to write appointment remarks (the backend checks the same). */
+const REMARK_ROLES = ["admin", "advocate"];
 
 /** Current local time as "YYYY-MM-DDTHH:MM" for datetime-local inputs. */
 export function nowLocal() {
   const d = new Date();
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
   return d.toISOString().slice(0, 16);
+}
+
+/** "10:30" from "2026-12-17T10:30". */
+const hhmm = (iso?: string | null) => (iso ? iso.slice(11, 16) : "");
+
+/** "10:30 am" for display. */
+function fmtTime(iso?: string | null) {
+  if (!iso) return "";
+  const [h, m] = iso.slice(11, 16).split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
 }
 
 /* ------------------------------------------------------------------ add / edit */
@@ -54,49 +68,55 @@ export function AppointmentModal({ open, appointment, onClose, onSaved }: {
   onSaved: () => void;
 }) {
   const toast = useToast();
-  const blank = () => ({
-    title: appointment?.title || "",
-    person_name: appointment?.person_name || "",
-    phone: appointment?.phone || "",
-    case_number: appointment?.case_number || "",
-    advocate: appointment?.advocate || "",
-    appointment_at: appointment?.appointment_at?.slice(0, 16) || nowLocal(),
-    mode: appointment?.mode || "in_person",
-    location: appointment?.location || "",
-    notes: appointment?.notes || "",
-  });
-  const [f, setF] = useState(blank);
-  const [client, setClient] = useState<Ref | null>(null);
-  const [caseRef, setCaseRef] = useState<CaseRef | null>(null);
-  const [assignee, setAssignee] = useState<number | null>(null);
+  const [clientId, setClientId] = useState<number | null>(null);
+  const [caseId, setCaseId] = useState<number | null>(null);
+  const [advocateId, setAdvocateId] = useState<number | null>(null);
+  const [date, setDate] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [clients, setClients] = useState<ClientLookup[] | null>(null);
+  const [cases, setCases] = useState<CaseLookup[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setF(blank());
-    setClient(appointment?.client || null);
-    setCaseRef(appointment?.case || null);
-    setAssignee(appointment?.assigned_to?.id ?? null);
+    setClientId(appointment?.client?.id ?? null);
+    setCaseId(appointment?.case?.id ?? null);
+    setAdvocateId(appointment?.assigned_to?.id ?? null);
+    setDate(appointment?.appointment_at.slice(0, 10) || "");
+    setStart(hhmm(appointment?.appointment_at));
+    setEnd(hhmm(appointment?.end_at));
     setErr(null);
     setBusy(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    api<ClientLookup[]>("/clients/lookup", { query: { limit: 1000 } }).then(setClients).catch((e) => setErr(errMsg(e)));
   }, [open, appointment]);
 
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-    setF({ ...f, [k]: e.target.value });
+  // the case list follows the chosen client
+  useEffect(() => {
+    setCases(null);
+    if (!open || !clientId) return;
+    api<CaseLookup[]>("/cases/lookup", { query: { client_id: clientId } }).then(setCases).catch((e) => setErr(errMsg(e)));
+  }, [open, clientId]);
 
   const save = async () => {
-    if (!f.title.trim()) return setErr("Enter what the appointment is about");
-    if (!client && !f.person_name.trim()) return setErr("Choose a client or enter the visitor's name");
-    if (!f.appointment_at) return setErr("Choose the date and time");
+    if (!clientId) return setErr("Select the client");
+    if (!date) return setErr("Choose the date");
+    if (!start) return setErr("Pick the start time");
+    if (end && end <= start) return setErr("End time must be after the start time");
     setBusy(true);
     setErr(null);
-    const body = { ...clean(f), client_id: client?.id ?? null, case_id: caseRef?.id ?? null, assigned_to_id: assignee };
+    const body = {
+      client_id: clientId,
+      case_id: caseId,
+      assigned_to_id: advocateId,
+      appointment_at: `${date}T${start}`,
+      end_at: end ? `${date}T${end}` : null,
+    };
     try {
       if (appointment) await api(`/appointments/${appointment.id}`, { method: "PUT", body });
       else await api("/appointments", { body });
-      toast(appointment ? "Appointment updated" : "Appointment added");
+      toast(appointment ? "Appointment updated" : "Appointment created");
       onSaved();
     } catch (e) {
       setErr(errMsg(e));
@@ -107,63 +127,58 @@ export function AppointmentModal({ open, appointment, onClose, onSaved }: {
   return (
     <Modal
       open={open}
-      wide
-      title={appointment ? "Edit appointment" : "New appointment"}
+      title={appointment ? "Edit appointment" : "Create appointment"}
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save} loading={busy}>{appointment ? "Save" : "Add appointment"}</Button>
+          <Button variant="primary" onClick={save} loading={busy}>{appointment ? "Save" : "Create appointment"}</Button>
         </>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Purpose" required className="sm:col-span-2">
-          <input className="input" value={f.title} onChange={set("title")} placeholder="e.g. First consultation, Document signing" />
-        </Field>
-        <Field label="Client" hint="Pick a saved client, or fill the visitor's name below">
-          <ClientPicker value={client} onChange={setClient} />
-        </Field>
-        <Field label="Case (optional)" hint="Picking a case fills the case number">
-          <CasePicker
-            value={caseRef}
-            onChange={(c) => {
-              setCaseRef(c);
-              if (c) setF((cur) => ({ ...cur, case_number: c.case_number }));
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Client name" required className="sm:col-span-2">
+          <select
+            className="input"
+            value={clientId ?? ""}
+            onChange={(e) => {
+              setClientId(e.target.value ? Number(e.target.value) : null);
+              setCaseId(null);
             }}
-            clientId={client?.id}
-          />
-        </Field>
-        <Field label="Case number">
-          <input className="input" value={f.case_number} onChange={set("case_number")} placeholder="e.g. O.S. 1234/2025" />
-        </Field>
-        <Field label="Advocate" hint="Missing a name? Add it under Masters → Advocates">
-          <select className="input" value={f.advocate} onChange={set("advocate")}>
-            <MasterOptions master="advocates" blank="Choose advocate" current={f.advocate} />
+            disabled={!clients}
+          >
+            <option value="">{clients ? "Select client" : "Loading clients…"}</option>
+            {/* keep the saved client even if it falls outside the loaded list */}
+            {appointment?.client && clients && !clients.some((c) => c.id === appointment.client!.id) && (
+              <option value={appointment.client.id}>{appointment.client.name}</option>
+            )}
+            {(clients || []).map((c) => (
+              <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${c.phone}` : ""}</option>
+            ))}
           </select>
         </Field>
-        <Field label="Visitor name" required={!client}>
-          <input className="input" value={f.person_name} onChange={set("person_name")} placeholder={client ? "Optional" : "Name of the person"} />
-        </Field>
-        <Field label="Phone">
-          <input className="input" type="tel" value={f.phone} onChange={set("phone")} />
-        </Field>
-        <Field label="Date and time" required>
-          <input className="input" type="datetime-local" value={f.appointment_at} onChange={set("appointment_at")} />
-        </Field>
-        <Field label="How">
-          <select className="input" value={f.mode} onChange={set("mode")}>
-            <MasterOptions master="meeting_modes" current={f.mode} />
+        <Field label="Case number" className="sm:col-span-2" hint={clientId && cases && !cases.length ? "This client has no cases yet" : undefined}>
+          <select className="input" value={caseId ?? ""} onChange={(e) => setCaseId(e.target.value ? Number(e.target.value) : null)} disabled={!clientId || !cases}>
+            <option value="">{!clientId ? "Select a client first" : !cases ? "Loading cases…" : "Select case"}</option>
+            {appointment?.case && cases && !cases.some((c) => c.id === appointment.case!.id) && clientId === appointment.client?.id && (
+              <option value={appointment.case.id}>{appointment.case.case_number}</option>
+            )}
+            {(cases || []).map((c) => (
+              <option key={c.id} value={c.id}>{c.case_number} — {c.title}</option>
+            ))}
           </select>
         </Field>
-        <Field label="Place">
-          <input className="input" value={f.location} onChange={set("location")} placeholder="e.g. Chamber, Court canteen" />
+        <Field label="Advocate" className="sm:col-span-2" hint="Names come from Settings → Advocate and access">
+          <UserSelect value={advocateId} onChange={setAdvocateId} blank="Select advocate" />
         </Field>
-        <Field label="With">
-          <UserSelect value={assignee} onChange={setAssignee} blank="Anyone" />
+        <Field label="Date" required className="sm:col-span-2">
+          <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
-        <Field label="Notes" className="sm:col-span-2">
-          <textarea className="input" rows={2} value={f.notes} onChange={set("notes")} />
+        <Field label="Start time" required>
+          <input className="input" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+        </Field>
+        <Field label="End time">
+          <input className="input" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
         </Field>
       </div>
       {err && <p className="mt-3 text-sm text-tape" role="alert">{err}</p>}
@@ -172,116 +187,109 @@ export function AppointmentModal({ open, appointment, onClose, onSaved }: {
 }
 
 /* ------------------------------------------------------------------ remarks */
-export function RemarksModal({ appointment, onClose, onSaved }: {
+export function RemarksModal({ appointment, onClose, onChanged }: {
   appointment: Appointment;
   onClose: () => void;
-  onSaved: () => void;
+  onChanged: () => void;
 }) {
-  const { me, can } = useAuth();
+  const { me } = useAuth();
   const toast = useToast();
-  const editable = can("appointments.edit");
-  const myName = me?.user.name || "";
-  const newRemark = (): Remark => ({ name: myName, remark_at: nowLocal(), text: "" });
+  const ask = useConfirm();
+  const role = me?.user.role || "";
+  const canAdd = REMARK_ROLES.includes(role);
   const [rows, setRows] = useState<Remark[] | null>(null);
+  const [text, setText] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api<Remark[]>(`/appointments/${appointment.id}/remarks`)
-      .then((r) => setRows(r.length ? r : editable ? [newRemark()] : []))
-      .catch((e) => setErr(errMsg(e)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    api<Remark[]>(`/appointments/${appointment.id}/remarks`).then(setRows).catch((e) => setErr(errMsg(e)));
   }, [appointment.id]);
 
-  const setRow = (i: number, patch: Partial<Remark>) => setRows((rs) => rs!.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-
-  const save = async () => {
-    if (!rows) return;
-    const filled = rows.filter((r) => r.text.trim());
-    if (rows.some((r) => !r.text.trim() && (r.id || r.name !== myName))) {
-      return setErr("Write the remark in every box, or remove the empty ones");
-    }
+  const add = async () => {
+    if (!text.trim()) return setErr("Write the remark first");
     setBusy(true);
     setErr(null);
     try {
-      await api(`/appointments/${appointment.id}/remarks`, {
-        method: "PUT",
-        body: { remarks: filled.map((r) => ({ name: r.name || null, remark_at: r.remark_at || null, text: r.text })) },
-      });
-      toast(`Remarks saved (${filled.length})`);
-      onSaved();
+      const r = await api<Remark>(`/appointments/${appointment.id}/remarks`, { body: { text } });
+      setRows((rs) => [...(rs || []), r]);
+      setText("");
+      toast("Remark added");
+      onChanged();
     } catch (e) {
       setErr(errMsg(e));
+    } finally {
       setBusy(false);
     }
   };
 
-  const who = appointment.client?.name || appointment.person_name;
+  const remove = async (r: Remark) => {
+    if (!(await ask("Delete this remark?"))) return;
+    try {
+      await api(`/appointments/remarks/${r.id}`, { method: "DELETE" });
+      setRows((rs) => (rs || []).filter((x) => x.id !== r.id));
+      toast("Remark deleted");
+      onChanged();
+    } catch (e) {
+      toast(errMsg(e), "error");
+    }
+  };
+
+  const history = [...(rows || [])].reverse(); // newest first
+  const caseNo = appointment.case_number || appointment.case?.case_number;
   return (
     <Modal
       open
       wide
-      title="Remarks"
+      title={caseNo ? `Remarks for Case: ${caseNo}` : "Remarks"}
+      subtitle={`Client: ${appointment.client?.name || appointment.person_name || "—"}`}
       onClose={onClose}
-      footer={
-        editable ? (
-          <>
-            <Button onClick={onClose}>Cancel</Button>
-            <Button variant="primary" onClick={save} loading={busy} disabled={!rows}>Save remarks</Button>
-          </>
-        ) : (
-          <Button onClick={onClose}>Close</Button>
-        )
-      }
+      footer={<Button onClick={onClose}>Close</Button>}
     >
-      <div className="mb-4 rounded-md bg-paper px-3 py-2 text-sm">
-        <div className="font-medium">{appointment.title}</div>
-        <div className="text-muted">{who} · {fmtDateTime(appointment.appointment_at)}</div>
-      </div>
+      {canAdd ? (
+        <div className="space-y-2">
+          <textarea
+            className="input"
+            rows={4}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Write a remark: what was discussed, next steps, documents asked for…"
+            aria-label="New remark"
+          />
+          <div className="flex justify-end">
+            <Button variant="primary" size="sm" onClick={add} loading={busy}><Plus className="size-4" aria-hidden /> Add remark</Button>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-lg border border-rule bg-paper px-4 py-4 text-center text-sm text-muted">Only advocates can add remarks.</div>
+      )}
+      {err && <p className="mt-2 text-sm text-tape" role="alert">{err}</p>}
+
+      <hr className="my-5 border-rule" />
+      <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-soft">Past remarks history ({rows?.length ?? 0})</h3>
       {!rows && !err && <Loading />}
       {rows && rows.length === 0 && <p className="py-4 text-center text-sm text-muted">No remarks yet.</p>}
-      {rows && (
-        <div className="space-y-3">
-          {rows.map((r, i) => (
-            <div key={i} className="relative rounded-lg border border-rule p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted">Remark {i + 1}</span>
-                {editable && (
-                  <button
-                    onClick={() => setRows(rows.filter((_, j) => j !== i))}
-                    className="rounded p-1 text-muted hover:bg-tape-wash hover:text-tape"
-                    aria-label={`Remove remark ${i + 1}`}
-                    title="Remove"
-                  >
-                    <X className="size-4" />
+      <div className="max-h-[50vh] space-y-3 overflow-y-auto">
+        {history.map((r) => (
+          <div key={r.id} className="rounded-lg border border-rule bg-paper/60 p-4">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="rounded-md bg-navy-wash px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-navy">{r.name || "—"}</span>
+              <span className="flex items-center gap-2 text-xs text-muted">
+                {fmtDateTime(r.remark_at)} (Appt: {fmtDate(appointment.appointment_at)})
+                {(role === "admin" || r.created_by_id === me?.user.id) && (
+                  <button onClick={() => remove(r)} className="rounded p-1 text-muted hover:bg-tape-wash hover:text-tape" title="Delete remark" aria-label="Delete remark">
+                    <Trash2 className="size-3.5" />
                   </button>
                 )}
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Name">
-                  <input className="input" value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} readOnly={!editable} placeholder="Who is writing this" />
-                </Field>
-                <Field label="Date and time">
-                  <input className="input" type="datetime-local" value={r.remark_at.slice(0, 16)} onChange={(e) => setRow(i, { remark_at: e.target.value })} readOnly={!editable} />
-                </Field>
-                <Field label="Remark" required className="sm:col-span-2">
-                  <textarea className="input" rows={3} value={r.text} onChange={(e) => setRow(i, { text: e.target.value })} readOnly={!editable} placeholder="What was discussed, next steps, documents asked for…" />
-                </Field>
-              </div>
+              </span>
             </div>
-          ))}
-          {editable && (
-            <Button size="sm" variant="ghost" onClick={() => setRows([...rows, newRemark()])}>
-              <Plus className="size-4" aria-hidden /> Add remark
-            </Button>
-          )}
-        </div>
-      )}
-      {err && <p className="mt-3 text-sm text-tape" role="alert">{err}</p>}
+            <p className="whitespace-pre-line text-sm leading-relaxed text-ink">{r.text}</p>
+          </div>
+        ))}
+      </div>
     </Modal>
   );
 }
-
 /* ------------------------------------------------------------------ table */
 export function AppointmentTable({ items, completed, onEdit, onChanged }: {
   items: Appointment[];
@@ -292,12 +300,11 @@ export function AppointmentTable({ items, completed, onEdit, onChanged }: {
   const { can } = useAuth();
   const toast = useToast();
   const ask = useConfirm();
-  const modeLabel = useMasterLabel("meeting_modes");
   const [remarksFor, setRemarksFor] = useState<Appointment | null>(null);
   const editable = can("appointments.edit");
 
   const complete = async (a: Appointment) => {
-    if (!(await ask(`Mark "${a.title}" as completed? It will move to Completed appointments.`, { confirmLabel: "Mark completed", danger: false }))) return;
+    if (!(await ask(`Mark this appointment with ${a.client?.name || a.person_name} as completed? It will move to Completed appointments.`, { confirmLabel: "Mark completed", danger: false }))) return;
     try {
       await api(`/appointments/${a.id}/complete`, { method: "POST" });
       toast("Moved to completed appointments");
@@ -307,7 +314,7 @@ export function AppointmentTable({ items, completed, onEdit, onChanged }: {
     }
   };
   const reopen = async (a: Appointment) => {
-    if (!(await ask(`Move "${a.title}" back to upcoming appointments?`, { confirmLabel: "Reopen", danger: false }))) return;
+    if (!(await ask(`Move this appointment with ${a.client?.name || a.person_name} back to upcoming appointments?`, { confirmLabel: "Reopen", danger: false }))) return;
     try {
       await api(`/appointments/${a.id}/reopen`, { method: "POST" });
       toast("Moved back to appointments");
@@ -317,7 +324,7 @@ export function AppointmentTable({ items, completed, onEdit, onChanged }: {
     }
   };
   const remove = async (a: Appointment) => {
-    if (!(await ask(`Delete the appointment "${a.title}" and its remarks?`))) return;
+    if (!(await ask(`Delete this appointment with ${a.client?.name || a.person_name} and its remarks?`))) return;
     try {
       await api(`/appointments/${a.id}`, { method: "DELETE" });
       toast("Appointment deleted");
@@ -337,10 +344,10 @@ export function AppointmentTable({ items, completed, onEdit, onChanged }: {
         <table className="table">
           <thead>
             <tr>
-              <th>{completed ? "Was on" : "When"}</th>
-              <th>Purpose</th>
-              <th>With</th>
-              <th>How / where</th>
+              <th>{completed ? "Was on" : "Date and time"}</th>
+              <th>Client name</th>
+              <th>Case number</th>
+              <th>Advocate</th>
               {completed && <th>Completed</th>}
               <th>Remarks</th>
               <th className="w-40 text-right">Actions</th>
@@ -352,27 +359,20 @@ export function AppointmentTable({ items, completed, onEdit, onChanged }: {
               return (
                 <tr key={a.id}>
                   <td className="whitespace-nowrap">
-                    <div className={cx("font-medium", overdue && "text-tape")}>{fmtDateTime(a.appointment_at)}</div>
+                    <div className={cx("font-medium", overdue && "text-tape")}>{fmtDate(a.appointment_at)}</div>
+                    <div className="text-sm text-ink-soft">{fmtTime(a.appointment_at)}{a.end_at && ` – ${fmtTime(a.end_at)}`}</div>
                     {!completed && <div className="text-xs text-muted">{overdue ? "Time passed" : relDay(a.appointment_at.slice(0, 10))}</div>}
                   </td>
                   <td>
-                    <div className="font-medium">{a.title}</div>
-                    {a.case ? (
-                      <Link href={`/cases/${a.case.id}`} className="text-xs text-navy hover:underline">{a.case_number || a.case.case_number}</Link>
-                    ) : a.case_number && <div className="text-xs text-ink-soft">{a.case_number}</div>}
-                    {a.notes && <div className="line-clamp-1 text-xs text-muted">{a.notes}</div>}
-                  </td>
-                  <td>
-                    {a.client ? <Link href={`/clients/${a.client.id}`} className="text-navy hover:underline">{a.client.name}</Link> : a.person_name}
-                    {a.client && a.person_name && <div className="text-xs text-muted">{a.person_name}</div>}
+                    {a.client ? <Link href={`/clients/${a.client.id}`} className="font-medium text-navy hover:underline">{a.client.name}</Link> : a.person_name}
                     {a.phone && <a href={`tel:${a.phone}`} className="block text-xs text-muted hover:text-navy">{a.phone}</a>}
-                    {a.advocate && <div className="text-xs text-ink-soft">Adv: {a.advocate}</div>}
-                    {a.assigned_to && <div className="text-xs text-faint">Meets {a.assigned_to.name}</div>}
                   </td>
-                  <td className="text-sm">
-                    <Badge>{modeLabel(a.mode)}</Badge>
-                    {a.location && <div className="mt-1 text-xs text-muted">{a.location}</div>}
+                  <td className="whitespace-nowrap">
+                    {a.case ? (
+                      <Link href={`/cases/${a.case.id}`} className="text-navy hover:underline">{a.case_number || a.case.case_number}</Link>
+                    ) : a.case_number || <span className="text-faint">—</span>}
                   </td>
+                  <td>{a.assigned_to?.name || a.advocate || <span className="text-faint">—</span>}</td>
                   {completed && <td className="whitespace-nowrap text-sm">{fmtDateTime(a.completed_at)}</td>}
                   <td>
                     <button
@@ -411,16 +411,7 @@ export function AppointmentTable({ items, completed, onEdit, onChanged }: {
           </tbody>
         </table>
       </div>
-      {remarksFor && (
-        <RemarksModal
-          appointment={remarksFor}
-          onClose={() => setRemarksFor(null)}
-          onSaved={() => {
-            setRemarksFor(null);
-            onChanged();
-          }}
-        />
-      )}
+      {remarksFor && <RemarksModal appointment={remarksFor} onClose={() => setRemarksFor(null)} onChanged={onChanged} />}
     </>
   );
 }
@@ -453,7 +444,7 @@ export function AppointmentsScreen({ completed }: { completed?: boolean }) {
           </>
         }
       />
-      <input className="input mb-4 max-w-md" placeholder="Purpose, name, phone, case number or advocate" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Search appointments" />
+      <input className="input mb-4 max-w-md" placeholder="Client, phone, case number or advocate" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Search appointments" />
       <div className="overflow-hidden card">
         {error && <div className="p-4"><ErrorNote message={error} onRetry={reload} /></div>}
         {loading && !data && <Loading />}

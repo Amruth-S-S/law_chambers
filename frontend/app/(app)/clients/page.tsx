@@ -56,7 +56,7 @@ export default function ClientsPage() {
                       <tr key={c.id} className="cursor-pointer" onClick={() => router.push(`/clients/${c.id}`)}>
                         <td>
                           <Link href={`/clients/${c.id}`} className="font-medium text-navy hover:underline" onClick={(e) => e.stopPropagation()}>{c.name}</Link>
-                          {c.client_type === "organisation" && c.contact_person && <div className="text-xs text-muted">Attn. {c.contact_person}</div>}
+                          {c.client_type !== "individual" && c.contact_person && <div className="text-xs text-muted">Attn. {c.contact_person}</div>}
                           {c.client_type === "individual" && c.occupation && <div className="text-xs text-muted">{c.occupation}</div>}
                         </td>
                         <td className="text-sm">

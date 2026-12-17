@@ -16,13 +16,13 @@ import { Button, Field, Loading, Modal, PasswordInput, cx, useToast } from "./ui
 
 const NAV = [
   { key: "today", href: "/", label: "Today", icon: BookOpen, perm: null },
-  { key: "cases", href: "/cases", label: "Cases", icon: Briefcase, perm: "cases.view" },
   { key: "clients", href: "/clients", label: "Clients", icon: Users, perm: "clients.view" },
+  { key: "cases", href: "/cases", label: "Cases", icon: Briefcase, perm: "cases.view" },
+  { key: "appointments", href: "/appointments", label: "Appointments", icon: CalendarClock, perm: "appointments.view" },
+  { key: "completed_appointments", href: "/completed-appointments", label: "Completed appts.", icon: CalendarCheck, perm: "appointments.view" },
   { key: "hearings", href: "/hearings", label: "Hearings", icon: CalendarDays, perm: "hearings.view" },
   { key: "hearing_list", href: "/hearing-list", label: "Hearing list", icon: Gavel, perm: "hearings.view" },
   { key: "completed_hearings", href: "/completed-hearings", label: "Completed hearings", icon: ClipboardCheck, perm: "hearings.view" },
-  { key: "appointments", href: "/appointments", label: "Appointments", icon: CalendarClock, perm: "appointments.view" },
-  { key: "completed_appointments", href: "/completed-appointments", label: "Completed appts.", icon: CalendarCheck, perm: "appointments.view" },
   { key: "tasks", href: "/tasks", label: "Tasks", icon: ListChecks, perm: "tasks.view" },
   { key: "documents", href: "/documents", label: "Documents", icon: FolderOpen, perm: "documents.view" },
   { key: "drafting", href: "/drafting", label: "Drafting", icon: FilePen, perm: "drafts.view" },

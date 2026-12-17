@@ -32,7 +32,8 @@ export interface Me {
 export interface Client {
   id: number;
   name: string;
-  client_type: "individual" | "organisation";
+  /** client_types master code; "individual" = a person, anything else = an organisation */
+  client_type: string;
   contact_person?: string | null;
   phone?: string | null;
   alt_phone?: string | null;
@@ -43,6 +44,8 @@ export interface Client {
   pincode?: string | null;
   occupation?: string | null;
   gstin?: string | null;
+  pan?: string | null;
+  aadhaar?: string | null;
   notes?: string | null;
   created_at: string;
   case_count: number;
@@ -124,6 +127,7 @@ export interface CaseDetail extends CaseListItem {
   judge?: string | null;
   cnr_number?: string | null;
   filing_date?: string | null;
+  efiling_date?: string | null;
   client_role?: string | null;
   opposing_counsel?: string | null;
   description?: string | null;
@@ -147,6 +151,8 @@ export interface Hearing {
   hearing_date: string;
   hearing_time?: string | null;
   purpose?: string | null;
+  judge?: string | null;
+  advocate?: Ref | null;
   status: string;
   outcome?: string | null;
   case: {

@@ -317,7 +317,7 @@ export default function CaseDetailPage() {
           <div className="font-serif text-lg font-semibold">{c.stage || "—"}</div>
         </div>
         <div>
-          <div className="text-xs text-muted">Handled by</div>
+          <div className="text-xs text-muted">Advocate</div>
           <div className="text-sm">{c.assigned_to?.name || "—"}</div>
         </div>
         <div>
@@ -344,6 +344,7 @@ export default function CaseDetailPage() {
               ["Judge / bench", c.judge],
               ["CNR number", c.cnr_number],
               ["Filing date", c.filing_date && fmtDate(c.filing_date)],
+              ["E-filing date", c.efiling_date && fmtDate(c.efiling_date)],
               ["We appear for", label(c.client_role)],
               ["Opposite counsel", c.opposing_counsel],
               ...(c.disposal_date || c.disposal_nature ? [["Disposed on", fmtDate(c.disposal_date)], ["Result", c.disposal_nature]] as [string, string][] : []),

@@ -5,7 +5,7 @@ import { api } from "./api";
 
 /** Keys of the user-managed dropdown lists (see backend services/masters.py). */
 export type MasterKey =
-  | "courts" | "case_types" | "case_stages" | "hearing_purposes" | "advocates" | "party_types" | "document_categories"
+  | "client_types" | "courts" | "judges" | "case_types" | "case_stages" | "hearing_purposes" | "party_types" | "document_categories"
   | "template_categories" | "task_categories" | "meeting_modes" | "payment_modes" | "expense_categories";
 
 export type MasterOption = { value: string; label: string };
@@ -19,11 +19,12 @@ export type MasterItem = MasterOption & { id: number; sort_order: number; is_act
 
 /** Sidebar / overview order. Labels mirror the backend so the menu renders without a request. */
 export const MASTER_MENU: { key: MasterKey; label: string }[] = [
+  { key: "client_types", label: "Client types" },
   { key: "courts", label: "Courts" },
+  { key: "judges", label: "Judges" },
   { key: "case_types", label: "Case types" },
   { key: "case_stages", label: "Case stages" },
   { key: "hearing_purposes", label: "Hearing purposes" },
-  { key: "advocates", label: "Advocates" },
   { key: "party_types", label: "Party sides" },
   { key: "document_categories", label: "Document types" },
   { key: "template_categories", label: "Template types" },

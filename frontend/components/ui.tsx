@@ -365,10 +365,12 @@ export function Modal({
   children,
   footer,
   wide,
+  subtitle,
   dismissable = true,
 }: {
   open: boolean;
   title: string;
+  subtitle?: React.ReactNode;
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
@@ -409,7 +411,10 @@ export function Modal({
         className={cx("mt-4 w-full overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-black/5 sm:mt-10", wide ? "max-w-3xl" : "max-w-lg")}
       >
         <div className="flex items-center justify-between border-b border-rule px-5 py-3.5">
-          <h2 className="font-serif text-lg font-semibold">{title}</h2>
+          <div>
+            <h2 className="font-serif text-lg font-semibold">{title}</h2>
+            {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
+          </div>
           {dismissable && (
             <button onClick={onClose} className="rounded p-1 text-muted hover:bg-paper hover:text-ink" aria-label="Close">
               <X className="size-5" />

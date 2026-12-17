@@ -8,6 +8,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { InvoiceTable, PaymentModal, PaymentTable } from "@/components/billing";
 import { DocRequestList, DocRequestModal, MeetingList, MeetingModal } from "@/components/clientwork";
 import { DocumentTable, UploadButton } from "@/components/documents";
+import { useMasterLabel } from "@/components/MasterSelect";
 import {
   Button, Empty, ErrorNote, KeyValue, LinkButton, Loading, PageHeader, Panel, StatusBadge, Tabs, cx, useConfirm, useToast,
 } from "@/components/ui";
@@ -59,6 +60,7 @@ export default function ClientDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
+  const typeLabel = useMasterLabel("client_types");
   const ask = useConfirm();
   const { can } = useAuth();
   const { data: c, error, reload } = useApi<ClientDetail>(`/clients/${id}`);
@@ -118,12 +120,15 @@ export default function ClientDetailPage() {
         <div className="grid gap-5 lg:grid-cols-2">
           <Panel title="Contact details">
             <KeyValue items={[
-              [c.client_type === "organisation" ? "Contact person" : "Occupation", c.client_type === "organisation" ? c.contact_person : c.occupation],
+              ["Client type", typeLabel(c.client_type)],
+              [c.client_type !== "individual" ? "Contact person" : "Occupation", c.client_type !== "individual" ? c.contact_person : c.occupation],
               ["Mobile", c.phone],
               ["Other phone", c.alt_phone],
               ["E-mail", c.email],
               ["Address", address],
               ["GSTIN", c.gstin],
+              ["PAN", c.pan],
+              ["Aadhaar", c.aadhaar ? `XXXX XXXX ${c.aadhaar.slice(-4)}` : null],
               ["Client since", fmtDate(c.created_at)],
             ]} />
             {c.notes && <p className="mt-4 whitespace-pre-wrap border-t border-rule pt-3 text-sm text-ink-soft">{c.notes}</p>}

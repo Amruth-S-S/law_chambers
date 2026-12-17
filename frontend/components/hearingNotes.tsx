@@ -2,24 +2,21 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, CircleCheck, NotebookPen, Pencil, Scale, Trash2, X } from "lucide-react";
+import { CalendarDays, ChevronUp, CircleCheck, NotebookPen, Pencil, Plus, RefreshCw, Scale, Search, Trash2, X } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
 import { fmtDate, fmtDateTime, relDay, todayIso } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/hooks";
 import type { Hearing, Page } from "@/lib/types";
 import { useAuth } from "./AuthProvider";
-import { RecordHearingModal } from "./hearing";
+import { AddHearingModal, RecordHearingModal } from "./hearing";
 import { MasterOptions } from "./MasterSelect";
 import { Button, Empty, ErrorNote, LinkButton, Loading, PageHeader, Pagination, StatusBadge, cx, useConfirm, useToast } from "./ui";
 
-type ListHearing = Hearing & {
-  note_count: number;
-  is_overdue: boolean;
-  case: Hearing["case"] & { cnr_number?: string | null; next_hearing_date?: string | null };
-};
-
 type Progress = {
-  hearing: { id: number; hearing_date: string; hearing_time: string | null; purpose: string | null; status: string; outcome: string | null };
+  hearing: {
+    id: number; hearing_date: string; hearing_time: string | null; purpose: string | null; status: string; outcome: string | null;
+    judge: string | null; advocate: string | null;
+  };
   case: {
     id: number; case_number: string; title: string; court_name: string; court_location: string | null; court_hall: string | null;
     judge: string | null; cnr_number: string | null; stage: string | null; status: string; petitioners: string[]; respondents: string[];
@@ -127,8 +124,8 @@ export function ProgressNotesModal({ hearingId, onClose, onChanged }: { hearingI
             <Scale className="size-5" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate font-serif text-lg font-semibold text-ink">Progress notes for case: {c?.case_number || "…"}</h2>
-            {data && <p className="text-sm text-muted">Hearing date: {fmtDate(data.hearing.hearing_date)}{data.hearing.purpose ? ` · ${data.hearing.purpose}` : ""}</p>}
+            <h2 className="truncate font-serif text-lg font-semibold text-ink">Progress Notes for Case: {c?.case_number || "…"}</h2>
+            {data && <p className="text-sm text-muted">Hearing Date: {fmtDate(data.hearing.hearing_date)}{data.hearing.purpose ? ` · ${data.hearing.purpose}` : ""}</p>}
           </div>
           <button onClick={onClose} className="rounded p-1.5 text-muted hover:bg-paper hover:text-ink" aria-label="Close">
             <X className="size-5" />
@@ -143,13 +140,15 @@ export function ProgressNotesModal({ hearingId, onClose, onChanged }: { hearingI
               {/* case card */}
               <section className="rounded-xl border border-rule bg-[#fafbfe] p-4">
                 <div className="space-y-1.5 text-sm">
-                  <div className="font-semibold uppercase tracking-wide text-navy">
-                    {c.court_name}
-                    {c.court_location && <span className="font-normal text-muted"> · {c.court_location}</span>}
-                    {c.court_hall && <span className="font-normal text-muted"> · {c.court_hall}</span>}
-                  </div>
-                  {c.judge && <div className="text-ink-soft">In the court of <span className="font-semibold uppercase text-ink">{c.judge}</span></div>}
-                  {c.cnr_number && <div className="text-ink-soft">CNR number: <span className="font-semibold text-ink">{c.cnr_number}</span></div>}
+                  {(c.court_hall || data.hearing.judge || c.court_location) && (
+                    <div className="font-semibold uppercase tracking-wide text-ink">
+                      {[c.court_hall, data.hearing.judge].filter(Boolean).join(" - ") || "—"}
+                      {c.court_location && <span className="font-normal text-muted"> • {c.court_location}</span>}
+                    </div>
+                  )}
+                  <div className="text-ink-soft">In the court of <span className="font-semibold uppercase text-ink">{c.court_name}</span></div>
+                  {c.cnr_number && <div className="text-ink-soft">CNR Number: <span className="font-semibold text-ink">{c.cnr_number}</span></div>}
+                  {data.hearing.advocate && <div className="text-ink-soft">Advocate: <span className="font-semibold text-ink">{data.hearing.advocate}</span></div>}
                   <div className="uppercase text-ink-soft">
                     {c.petitioners.length || c.respondents.length ? (
                       <>
@@ -219,7 +218,7 @@ export function ProgressNotesModal({ hearingId, onClose, onChanged }: { hearingI
               {/* history */}
               <section>
                 <h3 className="mb-3 border-t border-rule pt-4 text-xs font-semibold uppercase tracking-wide text-muted">
-                  Hearing progress history ({data.notes.length})
+                  Hearing Progress History ({data.notes.length})
                 </h3>
                 {data.hearing.outcome && (
                   <div className="mb-3 rounded-xl border border-ledger/30 bg-ledger-wash/40 p-3 text-sm">
@@ -228,7 +227,7 @@ export function ProgressNotesModal({ hearingId, onClose, onChanged }: { hearingI
                   </div>
                 )}
                 {data.notes.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-rule py-6 text-center text-sm text-muted">No progress notes yet.</p>
+                  <p className="rounded-xl border border-dashed border-rule py-6 text-center text-sm text-muted">No progress notes entered for this hearing.</p>
                 ) : (
                   <ul className="space-y-3">
                     {data.notes.map((n) => (
@@ -256,105 +255,158 @@ export function ProgressNotesModal({ hearingId, onClose, onChanged }: { hearingI
   );
 }
 
-/* ------------------------------------------------------------------ list screens */
+/* ------------------------------------------------------------------ list screens (case-wise) */
+type GroupHearing = {
+  id: number; hearing_date: string; hearing_time: string | null; next_date: string | null; purpose: string | null;
+  judge: string | null; advocate: { id: number; name: string } | null; status: string; outcome: string | null;
+  note_count: number; is_overdue: boolean;
+};
+type HearingGroup = {
+  case: { id: number; case_number: string; title: string; court_name: string; court_hall: string | null; judge: string | null;
+    cnr_number: string | null; stage: string | null; status: string };
+  clients: string[];
+  advocates: string[];
+  hearings: GroupHearing[];
+};
+
+function CaseGroup({ g, completed, editable, onNotes, onRecord }: {
+  g: HearingGroup; completed?: boolean; editable: boolean;
+  onNotes: (id: number) => void; onRecord: (h: GroupHearing) => void;
+}) {
+  const [open, setOpen] = useState(true);
+  return (
+    <section className="overflow-hidden rounded-xl border border-rule bg-surface">
+      <header className="flex flex-wrap items-center gap-3 px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <Link href={`/cases/${g.case.id}?tab=hearings`} className="font-semibold text-ink hover:text-navy hover:underline">{g.case.case_number}</Link>
+          <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
+            <span className="rounded-md bg-paper px-2 py-0.5 text-ink-soft ring-1 ring-rule">Client: {g.clients.join(", ") || "—"}</span>
+            <span className="rounded-md bg-navy-wash px-2 py-0.5 font-medium uppercase text-navy">Advocate: {g.advocates.join(", ") || "—"}</span>
+          </div>
+        </div>
+        <span className="rounded-full bg-paper px-2.5 py-0.5 text-xs text-muted ring-1 ring-rule num">
+          {g.hearings.length} hearing{g.hearings.length === 1 ? "" : "s"}
+        </span>
+        <button
+          onClick={() => setOpen(!open)}
+          className="rounded-md p-1 text-muted ring-1 ring-rule hover:bg-paper hover:text-ink"
+          aria-label={open ? "Collapse" : "Expand"}
+          aria-expanded={open}
+        >
+          <ChevronUp className={cx("size-4 transition-transform", !open && "rotate-180")} />
+        </button>
+      </header>
+      {open && (
+        <div className="overflow-x-auto border-t border-rule">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Next hearing date</th>
+                <th>Purpose</th>
+                {completed && <th>Result</th>}
+                <th className="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {g.hearings.map((h) => (
+                <tr key={h.id}>
+                  <td className="whitespace-nowrap">
+                    <div className={cx("num", h.is_overdue && "font-medium text-tape")}>{fmtDate(h.hearing_date)}</div>
+                    {!completed && <div className="text-xs text-muted">{h.is_overdue ? "Outcome not recorded" : relDay(h.hearing_date)}</div>}
+                  </td>
+                  <td className="whitespace-nowrap num">{h.next_date ? fmtDate(h.next_date) : <span className="text-faint">—</span>}</td>
+                  <td>{h.purpose || <span className="text-faint">—</span>}</td>
+                  {completed && (
+                    <td>
+                      <StatusBadge status={h.status} />
+                      {h.outcome && <div className="mt-1 line-clamp-1 max-w-[240px] text-xs text-muted">{h.outcome}</div>}
+                    </td>
+                  )}
+                  <td>
+                    <div className="flex justify-end gap-2">
+                      {!completed && editable && (
+                        <Button size="sm" onClick={() => onRecord(h)} title="Record what happened; the hearing then moves to Completed hearings">
+                          <CircleCheck className="size-4" aria-hidden /> Mark completed
+                        </Button>
+                      )}
+                      <Button size="sm" variant="primary" onClick={() => onNotes(h.id)}>
+                        <NotebookPen className="size-4" aria-hidden /> Notes
+                        {h.note_count > 0 && <span className="rounded-full bg-white/25 px-1.5 text-[0.7rem] font-semibold num">{h.note_count}</span>}
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function HearingListScreen({ completed }: { completed?: boolean }) {
   const { can } = useAuth();
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const dq = useDebounced(q, 300);
-  const { data, error, loading, reload } = useApi<Page<ListHearing>>("/hearings/list", {
-    state: completed ? "completed" : "upcoming", q: dq, page, page_size: 25,
+  const { data, error, loading, reload } = useApi<Page<HearingGroup>>("/hearings/grouped", {
+    state: completed ? "completed" : "upcoming", q: dq, page, page_size: 10,
   });
   const [notesFor, setNotesFor] = useState<number | null>(null);
   const [recording, setRecording] = useState<Hearing | null>(null);
+  const [adding, setAdding] = useState(false);
   const editable = can("hearings.edit");
+
+  const record = (g: HearingGroup, h: GroupHearing) =>
+    setRecording({
+      id: h.id, case_id: g.case.id, hearing_date: h.hearing_date, hearing_time: h.hearing_time, purpose: h.purpose,
+      status: h.status, outcome: h.outcome,
+      case: { ...g.case, clients: [] },
+    });
 
   return (
     <>
       <PageHeader
         title={completed ? "Completed hearings" : "Hearing list"}
-        subtitle={data ? `${data.total} ${completed ? "completed" : "scheduled"}` : undefined}
+        subtitle={completed ? "View case-wise completed hearings and enter progress notes" : "Case-wise upcoming hearings"}
         actions={
           <>
             <LinkButton href={completed ? "/hearing-list" : "/completed-hearings"}>{completed ? "Hearing list" : "Completed hearings"}</LinkButton>
             <LinkButton href="/hearings"><CalendarDays className="size-4" aria-hidden /> Calendar</LinkButton>
+            {!completed && editable && (
+              <Button variant="primary" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden /> Create hearing</Button>
+            )}
           </>
         }
       />
-      <input className="input mb-4 max-w-md" placeholder="Case number, parties, court, CNR or purpose" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Search hearings" />
-      <div className="overflow-hidden card">
-        {error && <div className="p-4"><ErrorNote message={error} onRetry={reload} /></div>}
-        {loading && !data && <Loading />}
-        {data && data.items.length === 0 && (
-          <Empty title={dq ? "Nothing matches" : completed ? "No completed hearings yet" : "No scheduled hearings"}>
-            {!dq && (completed ? "Hearings appear here once their outcome is recorded." : "Hearings you schedule on cases appear here.")}
-          </Empty>
-        )}
-        {data && data.items.length > 0 && (
-          <div className="table-scroll">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Hearing date</th>
-                  <th>Case</th>
-                  <th>Court</th>
-                  <th>Purpose</th>
-                  {completed ? <th>Result</th> : <th>Stage</th>}
-                  {completed && <th>Next date</th>}
-                  <th>Notes</th>
-                  {!completed && editable && <th className="text-right">Action</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((h) => (
-                  <tr key={h.id}>
-                    <td className="whitespace-nowrap">
-                      <div className={cx("font-medium num", h.is_overdue && "text-tape")}>{fmtDate(h.hearing_date)}</div>
-                      {!completed && <div className="text-xs text-muted">{h.is_overdue ? "Outcome not recorded" : relDay(h.hearing_date)}</div>}
-                    </td>
-                    <td>
-                      <Link href={`/cases/${h.case.id}?tab=hearings`} className="font-medium text-navy hover:underline">{h.case.case_number}</Link>
-                      <div className="max-w-[280px] truncate font-serif text-ink">{h.case.title}</div>
-                      {h.case.cnr_number && <div className="text-xs text-faint">CNR {h.case.cnr_number}</div>}
-                    </td>
-                    <td className="text-sm text-ink-soft">
-                      {h.case.court_name}
-                      {h.case.court_hall && <div className="text-xs text-muted">{h.case.court_hall}</div>}
-                    </td>
-                    <td className="text-sm">{h.purpose || <span className="text-faint">—</span>}</td>
-                    {completed ? (
-                      <td>
-                        <StatusBadge status={h.status} />
-                        {h.outcome && <div className="mt-1 line-clamp-2 max-w-[220px] text-xs text-muted">{h.outcome}</div>}
-                      </td>
-                    ) : (
-                      <td className="text-sm text-ink-soft">{h.case.stage || "—"}</td>
-                    )}
-                    {completed && <td className="whitespace-nowrap text-sm num">{h.case.next_hearing_date ? fmtDate(h.case.next_hearing_date) : <span className="text-faint">—</span>}</td>}
-                    <td>
-                      <button
-                        onClick={() => setNotesFor(h.id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-rule px-2.5 py-1 text-sm text-navy hover:border-navy hover:bg-navy-wash"
-                      >
-                        <NotebookPen className="size-4" aria-hidden />
-                        Notes{h.note_count > 0 && <span className="rounded-full bg-navy px-1.5 text-[0.7rem] font-semibold text-white num">{h.note_count}</span>}
-                      </button>
-                    </td>
-                    {!completed && editable && (
-                      <td className="text-right">
-                        <Button size="sm" onClick={() => setRecording(h)} title="Record what happened; the hearing then moves to Completed hearings">
-                          <CircleCheck className="size-4" aria-hidden /> Mark completed
-                        </Button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {data && <Pagination page={data.page} pageSize={data.page_size} total={data.total} onPage={setPage} />}
+      <div className="mb-4 flex gap-2">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" aria-hidden />
+          <input className="input pl-9" placeholder="Search by case number or client name…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Search hearings" />
+        </div>
+        <Button onClick={reload} loading={loading && !!data}><RefreshCw className="size-4" aria-hidden /> Refresh</Button>
       </div>
+      {error && <ErrorNote message={error} onRetry={reload} />}
+      {loading && !data && <Loading />}
+      {data && data.items.length === 0 && (
+        <div className="card">
+          <Empty title={dq ? "Nothing matches" : completed ? "No completed hearings yet" : "No scheduled hearings"}>
+            {!dq && (completed ? "Hearings appear here once their outcome is recorded." : "Create a hearing to see it here.")}
+          </Empty>
+        </div>
+      )}
+      {data && data.items.length > 0 && (
+        <div className="space-y-4">
+          {data.items.map((g) => (
+            <CaseGroup key={g.case.id} g={g} completed={completed} editable={editable} onNotes={setNotesFor} onRecord={(h) => record(g, h)} />
+          ))}
+        </div>
+      )}
+      {data && data.total > data.page_size && (
+        <div className="mt-4 card"><Pagination page={data.page} pageSize={data.page_size} total={data.total} onPage={setPage} /></div>
+      )}
       {notesFor !== null && <ProgressNotesModal hearingId={notesFor} onClose={() => setNotesFor(null)} onChanged={reload} />}
       <RecordHearingModal
         hearing={recording}
@@ -364,6 +416,7 @@ export function HearingListScreen({ completed }: { completed?: boolean }) {
           reload();
         }}
       />
+      <AddHearingModal open={adding} onClose={() => setAdding(false)} onSaved={reload} />
     </>
   );
 }

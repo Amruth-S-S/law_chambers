@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, clean, errMsg } from "@/lib/api";
 import type { Client } from "@/lib/types";
+import { MasterOptions } from "./MasterSelect";
 import { Button, Field, Panel, useToast } from "./ui";
 
-const FIELDS = ["name", "client_type", "contact_person", "phone", "alt_phone", "email", "address", "city", "state", "pincode", "occupation", "gstin", "notes"] as const;
+const FIELDS = ["name", "client_type", "contact_person", "phone", "alt_phone", "email", "address", "city", "state", "pincode", "occupation", "gstin", "pan", "aadhaar", "notes"] as const;
 type F = Record<(typeof FIELDS)[number], string>;
 
 export function ClientForm({ existing }: { existing?: Client }) {
@@ -23,7 +24,7 @@ export function ClientForm({ existing }: { existing?: Client }) {
   const [busy, setBusy] = useState(false);
   const set = (k: keyof F) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setF({ ...f, [k]: e.target.value });
-  const org = f.client_type === "organisation";
+  const org = f.client_type !== "individual"; // every type except "individual" is an organisation
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,15 +47,10 @@ export function ClientForm({ existing }: { existing?: Client }) {
       {err && <p className="rounded-md bg-tape-wash px-4 py-3 text-sm text-tape" role="alert">{err}</p>}
       <Panel title="Client">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Client is" className="lg:col-span-3">
-            <div className="flex gap-4 pt-1 text-sm">
-              {(["individual", "organisation"] as const).map((t) => (
-                <label key={t} className="inline-flex items-center gap-2">
-                  <input type="radio" name="client_type" className="accent-navy" checked={f.client_type === t} onChange={() => setF({ ...f, client_type: t })} />
-                  {t === "individual" ? "A person" : "A company, firm or society"}
-                </label>
-              ))}
-            </div>
+          <Field label="Client type" required hint="Add more types under Masters → Client types">
+            <select className="input" value={f.client_type} onChange={set("client_type")} required>
+              <MasterOptions master="client_types" current={f.client_type} />
+            </select>
           </Field>
           <Field label={org ? "Organisation name" : "Full name"} required className="sm:col-span-2">
             <input className="input" value={f.name} onChange={set("name")} required />
@@ -80,8 +76,8 @@ export function ClientForm({ existing }: { existing?: Client }) {
         </div>
       </Panel>
       <Panel title="Address">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Address" className="sm:col-span-2 lg:col-span-4">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Address" className="sm:col-span-3">
             <textarea className="input" rows={2} value={f.address} onChange={set("address")} />
           </Field>
           <Field label="City">
@@ -93,10 +89,20 @@ export function ClientForm({ existing }: { existing?: Client }) {
           <Field label="PIN code">
             <input className="input num" value={f.pincode} onChange={set("pincode")} inputMode="numeric" maxLength={10} />
           </Field>
+        </div>
+      </Panel>
+      <Panel title="Tax and identity">
+        <div className="grid gap-4 sm:grid-cols-3">
           <Field label="GSTIN" hint="Printed on invoices">
-            <input className="input uppercase" value={f.gstin} onChange={set("gstin")} maxLength={20} />
+            <input className="input uppercase" value={f.gstin} onChange={set("gstin")} maxLength={20} placeholder="29ABCDE1234F1Z5" />
           </Field>
-          <Field label="Notes" className="sm:col-span-2 lg:col-span-4">
+          <Field label="PAN number" hint="10 characters">
+            <input className="input uppercase" value={f.pan} onChange={(e) => setF({ ...f, pan: e.target.value.toUpperCase() })} maxLength={10} placeholder="ABCDE1234F" />
+          </Field>
+          <Field label="Aadhaar number" hint="12 digits">
+            <input className="input num" value={f.aadhaar} onChange={(e) => setF({ ...f, aadhaar: e.target.value.replace(/[^0-9 ]/g, "") })} inputMode="numeric" maxLength={14} placeholder="1234 5678 9012" />
+          </Field>
+          <Field label="Notes" className="sm:col-span-3">
             <textarea className="input" rows={2} value={f.notes} onChange={set("notes")} placeholder="Referred by, preferred contact time, language…" />
           </Field>
         </div>

@@ -140,7 +140,7 @@ function UserModal({ user, open, onClose, onSaved }: { user: User | null; open: 
       const { password, ...rest } = f;
       if (user) await api(`/users/${user.id}`, { method: "PUT", body: { ...rest, phone: rest.phone || null, enrollment_no: rest.enrollment_no || null } });
       else await api("/users", { body: { ...rest, password, phone: rest.phone || null, enrollment_no: rest.enrollment_no || null } });
-      toast(user ? "User updated" : "User added. They will set their own password at first sign-in.");
+      toast(user ? "Advocate updated" : "Advocate added. They will set their own password at first sign-in.");
       onSaved();
       onClose();
     } catch (e) {
@@ -150,10 +150,10 @@ function UserModal({ user, open, onClose, onSaved }: { user: User | null; open: 
     }
   };
   return (
-    <Modal open={open} title={user ? `Edit ${user.name}` : "Add user"} onClose={onClose} footer={
+    <Modal open={open} title={user ? `Edit ${user.name}` : "Add advocate"} onClose={onClose} footer={
       <>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" onClick={save} loading={busy}>{user ? "Save user" : "Add user"}</Button>
+        <Button variant="primary" onClick={save} loading={busy}>{user ? "Save advocate" : "Add advocate"}</Button>
       </>
     }>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -199,7 +199,7 @@ function UsersTab() {
     }
   };
   return (
-    <Panel title="People with access" flush actions={<Button size="sm" variant="primary" onClick={() => { setEditing(null); setOpen(true); }}><Plus className="size-4" aria-hidden /> Add user</Button>}>
+    <Panel title="People with access" flush actions={<Button size="sm" variant="primary" onClick={() => { setEditing(null); setOpen(true); }}><Plus className="size-4" aria-hidden /> Add advocate</Button>}>
       {!data ? <Loading /> : (
         <div className="table-scroll">
           <table className="table">
@@ -493,7 +493,7 @@ export default function SettingsPage() {
   const tabs = [
     { key: "firm", label: "Chamber details" },
     { key: "account", label: "My account" },
-    ...(can("users.manage") ? [{ key: "users", label: "Users and access" }, { key: "menus", label: "Menu access" }] : []),
+    ...(can("users.manage") ? [{ key: "users", label: "Advocate and access" }, { key: "menus", label: "Menu access" }] : []),
     ...(can("backups.manage") ? [{ key: "backups", label: "Backups and system" }] : []),
     ...(can("audit.view") ? [{ key: "audit", label: "Activity log" }] : []),
   ];

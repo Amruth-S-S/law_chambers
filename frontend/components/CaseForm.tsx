@@ -12,7 +12,7 @@ import { Button, Checkbox, Field, Options, Panel, useToast } from "./ui";
 
 type FormState = {
   case_number: string; case_year: string; case_type: string; title: string; court_name: string; court_location: string;
-  court_hall: string; judge: string; cnr_number: string; filing_date: string; client_role: string; status: string;
+  court_hall: string; judge: string; cnr_number: string; filing_date: string; efiling_date: string; client_role: string; status: string;
   stage: string; priority: string; opposing_counsel: string; description: string; disposal_date: string;
   disposal_nature: string; assigned_to_id: number | null; next_hearing_date: string; next_hearing_purpose: string;
 };
@@ -22,7 +22,7 @@ function initial(c?: CaseDetail): FormState {
     case_number: c?.case_number || "", case_year: c?.case_year ? String(c.case_year) : String(new Date().getFullYear()),
     case_type: c?.case_type || "", title: c?.title || "", court_name: c?.court_name || "",
     court_location: c?.court_location || "", court_hall: c?.court_hall || "", judge: c?.judge || "",
-    cnr_number: c?.cnr_number || "", filing_date: c?.filing_date || "", client_role: c?.client_role || "",
+    cnr_number: c?.cnr_number || "", filing_date: c?.filing_date || "", efiling_date: c?.efiling_date || "", client_role: c?.client_role || "",
     status: c?.status || "active", stage: c?.stage || "", priority: c?.priority || "normal",
     opposing_counsel: c?.opposing_counsel || "", description: c?.description || "",
     disposal_date: c?.disposal_date || "", disposal_nature: c?.disposal_nature || "",
@@ -104,7 +104,7 @@ export function CaseForm({ existing, presetClient }: { existing?: CaseDetail; pr
           <Field label="Place / district">
             <input className="input" value={f.court_location} onChange={set("court_location")} />
           </Field>
-          <Field label="Judge / bench" className="sm:col-span-2">
+          <Field label="Judge / bench">
             <input className="input" value={f.judge} onChange={set("judge")} />
           </Field>
           <Field label="CNR number" hint="16-character eCourts number">
@@ -112,6 +112,9 @@ export function CaseForm({ existing, presetClient }: { existing?: CaseDetail; pr
           </Field>
           <Field label="Filing date">
             <input className="input" type="date" value={f.filing_date} onChange={set("filing_date")} />
+          </Field>
+          <Field label="E-filing date">
+            <input className="input" type="date" value={f.efiling_date} onChange={set("efiling_date")} />
           </Field>
         </div>
       </Panel>
@@ -183,8 +186,8 @@ export function CaseForm({ existing, presetClient }: { existing?: CaseDetail; pr
               <Options values={PRIORITIES} />
             </select>
           </Field>
-          <Field label="Handled by">
-            <UserSelect value={f.assigned_to_id} onChange={(v) => setF({ ...f, assigned_to_id: v })} />
+          <Field label="Advocate">
+            <UserSelect value={f.assigned_to_id} onChange={(v) => setF({ ...f, assigned_to_id: v })} blank="Select advocate" />
           </Field>
           {closed && (
             <>

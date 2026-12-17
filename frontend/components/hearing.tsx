@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { api, clean, errMsg } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
-import type { Hearing } from "@/lib/types";
+import type { CaseDetail, CaseLookup, ClientLookup, Hearing } from "@/lib/types";
 import { CASE_STATUSES } from "@/lib/types";
-import { CasePicker, type CaseRef } from "./pickers";
+import { UserSelect, type CaseRef } from "./pickers";
 import { MasterOptions } from "./MasterSelect";
 import { Button, Field, Modal, Options, useToast } from "./ui";
 
@@ -98,7 +98,7 @@ export function RecordHearingModal({ hearing, onClose, onSaved }: {
   );
 }
 
-/** Schedule a hearing (optionally for a fixed case). */
+/** Create a hearing: client → case → advocate, court (from the case), judge, date and purpose. */
 export function AddHearingModal({ open, caseRef, defaultDate, onClose, onSaved }: {
   open: boolean;
   caseRef?: CaseRef | null;
@@ -107,26 +107,59 @@ export function AddHearingModal({ open, caseRef, defaultDate, onClose, onSaved }
   onSaved: () => void;
 }) {
   const toast = useToast();
-  const [kase, setKase] = useState<CaseRef | null>(caseRef || null);
-  const [f, setF] = useState({ hearing_date: defaultDate || "", hearing_time: "", purpose: "" });
+  const [clientId, setClientId] = useState<number | null>(null);
+  const [caseId, setCaseId] = useState<number | null>(null);
+  const [detail, setDetail] = useState<CaseDetail | null>(null);
+  const [advocateId, setAdvocateId] = useState<number | null>(null);
+  const [f, setF] = useState({ judge: "", hearing_date: "", purpose: "" });
+  const [clients, setClients] = useState<ClientLookup[] | null>(null);
+  const [cases, setCases] = useState<CaseLookup[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const fixed = !!caseRef; // opened from a case page: client and case are already known
 
   useEffect(() => {
-    if (open) {
-      setKase(caseRef || null);
-      setF({ hearing_date: defaultDate || "", hearing_time: "", purpose: "" });
-      setErr(null);
-    }
+    if (!open) return;
+    setClientId(null);
+    setCaseId(caseRef?.id ?? null);
+    setDetail(null);
+    setAdvocateId(null);
+    setF({ judge: "", hearing_date: defaultDate || "", purpose: "" });
+    setErr(null);
+    setBusy(false);
+    if (!caseRef) api<ClientLookup[]>("/clients/lookup", { query: { limit: 1000 } }).then(setClients).catch((e) => setErr(errMsg(e)));
   }, [open, caseRef, defaultDate]);
 
+  // cases of the chosen client
+  useEffect(() => {
+    setCases(null);
+    if (!open || fixed || !clientId) return;
+    api<CaseLookup[]>("/cases/lookup", { query: { client_id: clientId } }).then(setCases).catch((e) => setErr(errMsg(e)));
+  }, [open, fixed, clientId]);
+
+  // the chosen case fills court, judge and advocate
+  useEffect(() => {
+    setDetail(null);
+    if (!open || !caseId) return;
+    api<CaseDetail>(`/cases/${caseId}`)
+      .then((c) => {
+        setDetail(c);
+        setAdvocateId(c.assigned_to?.id ?? null);
+        setF((cur) => ({ ...cur, judge: c.judge || "" }));
+      })
+      .catch((e) => setErr(errMsg(e)));
+  }, [open, caseId]);
+
   const save = async () => {
-    if (!kase) return setErr("Choose a case");
+    if (!caseId) return setErr(fixed ? "Case not loaded" : clientId ? "Select the case" : "Select the client");
+    if (!f.hearing_date) return setErr("Choose the hearing date");
     setBusy(true);
     setErr(null);
     try {
-      await api("/hearings", { body: clean({ case_id: kase.id, ...f }) });
-      toast("Hearing scheduled");
+      await api("/hearings", {
+        body: { case_id: caseId, advocate_id: advocateId, judge: f.judge || null, hearing_date: f.hearing_date, purpose: f.purpose || null },
+      });
+      toast("Hearing created");
       onSaved();
       onClose();
     } catch (e) {
@@ -139,30 +172,66 @@ export function AddHearingModal({ open, caseRef, defaultDate, onClose, onSaved }
   return (
     <Modal
       open={open}
-      title="Schedule hearing"
+      title="Create hearing"
+      wide
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save} loading={busy}>Schedule</Button>
+          <Button variant="primary" onClick={save} loading={busy}>Create hearing</Button>
         </>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        {!caseRef && (
-          <Field label="Case" required className="sm:col-span-2">
-            <CasePicker value={kase} onChange={setKase} />
-          </Field>
-        )}
-        <Field label="Date" required>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Client name" required={!fixed}>
+          {fixed ? (
+            <input className="input" value={detail ? detail.clients.map((c) => c.name).join(", ") || "—" : "…"} readOnly disabled />
+          ) : (
+            <select
+              className="input"
+              value={clientId ?? ""}
+              onChange={(e) => {
+                setClientId(e.target.value ? Number(e.target.value) : null);
+                setCaseId(null);
+              }}
+              disabled={!clients}
+            >
+              <option value="">{clients ? "Select client" : "Loading clients…"}</option>
+              {(clients || []).map((c) => (
+                <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${c.phone}` : ""}</option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Case number" required={!fixed} hint={!fixed && clientId && cases && !cases.length ? "This client has no cases yet" : undefined}>
+          {fixed ? (
+            <input className="input" value={caseRef!.case_number} readOnly disabled />
+          ) : (
+            <select className="input" value={caseId ?? ""} onChange={(e) => setCaseId(e.target.value ? Number(e.target.value) : null)} disabled={!clientId || !cases}>
+              <option value="">{!clientId ? "Select a client first" : !cases ? "Loading cases…" : "Select case"}</option>
+              {(cases || []).map((c) => (
+                <option key={c.id} value={c.id}>{c.case_number} — {c.title}</option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Advocate">
+          <UserSelect value={advocateId} onChange={setAdvocateId} blank="Select advocate" />
+        </Field>
+        <Field label="Court name" hint="Comes from the case">
+          <input className="input" value={detail?.court_name || "—"} readOnly disabled />
+        </Field>
+        <Field label="Judge name" hint="Missing a judge? Add it under Masters → Judges">
+          <select className="input" value={f.judge} onChange={(e) => setF({ ...f, judge: e.target.value })}>
+            <MasterOptions master="judges" blank="Select judge" current={f.judge} />
+          </select>
+        </Field>
+        <Field label="Hearing date" required>
           <input className="input" type="date" value={f.hearing_date} onChange={(e) => setF({ ...f, hearing_date: e.target.value })} />
         </Field>
-        <Field label="Time" hint="Optional, e.g. 11:00 AM">
-          <input className="input" value={f.hearing_time} onChange={(e) => setF({ ...f, hearing_time: e.target.value })} />
-        </Field>
-        <Field label="Purpose" className="sm:col-span-2">
+        <Field label="Purpose of hearing" className="sm:col-span-2">
           <select className="input" value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })}>
-            <MasterOptions master="hearing_purposes" blank="Choose purpose" current={f.purpose} />
+            <MasterOptions master="hearing_purposes" blank="Select purpose" current={f.purpose} />
           </select>
         </Field>
       </div>
